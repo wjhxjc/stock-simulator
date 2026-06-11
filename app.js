@@ -1861,8 +1861,10 @@ const NewsEngine = {
         this.newsHistory.unshift({
           title: event.title,
           type: event.type,
+          code: event.targetCode || '',
+          stockName: event.targetCode ? (Engine.getStockByCode(event.targetCode)?.name || '') : '',
           time: dateStr,
-          impact: event.impact[0],
+          impact: Array.isArray(event.impact) ? event.impact[0] : event.impact,
         });
         // 保持历史记录不超过100条
         if (this.newsHistory.length > 100) this.newsHistory.pop();
@@ -2094,8 +2096,10 @@ const NewsEngine = {
       this.newsHistory.unshift({
         title: e.title,
         type: e.type,
+        code: e.targetCode || '',
+        stockName: e.targetCode ? (Engine.getStockByCode(e.targetCode)?.name || '') : '',
         time: Time.getDateStr(),
-        impact: e.impact,
+        impact: Array.isArray(e.impact) ? e.impact[0] : e.impact,
       });
       if (this.newsHistory.length > 100) this.newsHistory.pop();
       const impactType = e.impact >= 0 ? 'positive' : 'negative';
@@ -2787,6 +2791,12 @@ const UI = {
       el.classList.toggle('active', el.dataset.code === code);
     });
 
+    // 移除子视图（排行/行业/新闻历史）
+    ['industry-container', 'ranking-container', 'news-history-container'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    });
+
     // 显示行情面板
     const quoteEmpty = document.getElementById('quote-empty');
     const quoteDetail = document.getElementById('quote-detail');
@@ -2969,8 +2979,12 @@ const UI = {
     const item = document.createElement('span');
     item.className = 'news-item ' + type;
     item.textContent = msg;
-    scroll.innerHTML = '';
-    scroll.appendChild(item);
+    scroll.prepend(item);
+
+    // 最多保留最近20条
+    while (scroll.children.length > 20) {
+      scroll.removeChild(scroll.lastChild);
+    }
   },
 
   /**
@@ -4110,6 +4124,75 @@ const UI = {
     container.innerHTML = html;
   },
 
+  // ==================== 新闻历史 ====================
+  /**
+   * 渲染新闻历史面板（在行情Tab中以子视图显示）
+   */
+  _renderNewsHistory() {
+    const panel = document.getElementById('panel-quote');
+    if (!panel) return;
+    this._ensureQuoteSubNav();
+
+    // 隐藏行情详情，显示历史列表
+    const quoteEmpty = document.getElementById('quote-empty');
+    const quoteDetail = document.getElementById('quote-detail');
+    if (quoteEmpty) quoteEmpty.style.display = 'none';
+    if (quoteDetail) quoteDetail.style.display = 'none';
+
+    // 移除已有的行业/排行容器
+    ['industry-container', 'ranking-container', 'news-history-container'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    });
+
+    const container = document.createElement('div');
+    container.id = 'news-history-container';
+    container.className = 'news-history-container';
+
+    const allNews = NewsEngine.newsHistory;
+    if (allNews.length === 0) {
+      container.innerHTML = `
+        <h3>📰 新闻资讯</h3>
+        <div class="empty-hint">暂无新闻，等待交易日开始后自动生成</div>
+      `;
+      panel.appendChild(container);
+      return;
+    }
+
+    // 按时间倒序排列
+    const sorted = [...allNews].reverse();
+
+    let html = `<h3>📰 新闻资讯 <span class="news-count">${sorted.length}条</span></h3>`;
+    html += '<div class="news-list">';
+    sorted.forEach(news => {
+      const impactClass = news.impact > 0.01 ? 'positive' : news.impact < -0.01 ? 'negative' : 'neutral';
+      const impactLabel = news.impact > 0.01 ? '利好' : news.impact < -0.01 ? '利空' : '中性';
+      const timeStr = news.time || '';
+      const typeLabel = news.type === 'corporate' ? '个股' : news.type === 'industry' ? '行业' : '市场';
+
+      html += `
+        <div class="news-item-row ${impactClass}" ${news.code ? `onclick="UI.selectStock('${news.code}')"` : ''}>
+          <div class="news-item-left">
+            <span class="news-type-tag ${news.type}">${typeLabel}</span>
+            <span class="news-impact-tag ${impactClass}">${impactLabel}</span>
+          </div>
+          <div class="news-item-content">
+            <div class="news-item-title">${news.title}</div>
+            ${news.code ? `<div class="news-item-stock">${news.code} ${news.stockName || ''}</div>` : ''}
+          </div>
+          <div class="news-item-right">
+            ${typeof news.impact === 'number' ? `<span class="news-impact-val ${impactClass}">${news.impact > 0 ? '+' : ''}${(news.impact * 100).toFixed(1)}%</span>` : ''}
+            <span class="news-item-time">${timeStr}</span>
+          </div>
+        </div>
+      `;
+    });
+    html += '</div>';
+
+    container.innerHTML = html;
+    panel.appendChild(container);
+  },
+
   // ==================== 6.2 新手引导 ====================
   /**
    * 显示新手引导
@@ -4258,6 +4341,7 @@ const UI = {
     nav.innerHTML = `
       <button class="sub-nav-btn" onclick="UI._renderRanking()">📊 涨跌排行</button>
       <button class="sub-nav-btn" onclick="UI._renderIndustrySectors()">🏭 行业板块</button>
+      <button class="sub-nav-btn" onclick="UI._renderNewsHistory()">📰 资讯</button>
       <button class="sub-nav-btn" onclick="UI._showAlertDialog()">🔔 设置预警</button>
     `;
     // 插入到quote-detail之前

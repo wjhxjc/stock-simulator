@@ -1193,12 +1193,13 @@ body {
 
 /* ==================== 新闻滚动条 ==================== */
 .news-ticker {
-  height: var(--newsbar-height);
+  min-height: var(--newsbar-height);
+  max-height: 80px;
   background: var(--bg-secondary);
   border-top: 1px solid var(--border-color);
   display: flex;
-  align-items: center;
-  padding: 0 16px;
+  align-items: flex-start;
+  padding: 6px 16px;
   flex-shrink: 0;
   overflow: hidden;
   gap: 12px;
@@ -1209,19 +1210,35 @@ body {
   font-weight: 600;
   color: var(--color-warning);
   flex-shrink: 0;
+  padding-top: 1px;
 }
 
 .news-scroll {
   flex: 1;
-  overflow: hidden;
-  white-space: nowrap;
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: 68px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.news-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.news-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 2px;
 }
 
 .news-item {
-  display: inline;
+  display: block;
   font-size: 12px;
   color: var(--text-secondary);
-  margin-right: 60px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .news-item.negative {
@@ -1724,4 +1741,179 @@ body {
     gap: 12px;
     padding: 10px 12px;
   }
+}
+
+/* ==================== 新闻历史面板 ==================== */
+.news-history-container {
+  padding: 0;
+}
+
+.news-history-container h3 {
+  font-size: 16px;
+  color: var(--text-primary);
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.news-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: calc(100vh - 260px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.news-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.news-list::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 3px;
+}
+
+.news-item-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--bg-card);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+  transition: background 0.15s, border-color 0.15s;
+  cursor: default;
+}
+
+.news-item-row.positive {
+  border-left: 3px solid var(--color-up);
+}
+
+.news-item-row.negative {
+  border-left: 3px solid var(--color-down);
+}
+
+.news-item-row.neutral {
+  border-left: 3px solid var(--color-warning);
+}
+
+.news-item-row[onclick] {
+  cursor: pointer;
+}
+
+.news-item-row[onclick]:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-color);
+}
+
+.news-item-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 44px;
+  flex-shrink: 0;
+}
+
+.news-type-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.news-type-tag.corporate {
+  background: rgba(59,130,246,0.15);
+  color: #60a5fa;
+}
+
+.news-type-tag.industry {
+  background: rgba(168,85,247,0.15);
+  color: #c084fc;
+}
+
+.news-type-tag.market {
+  background: rgba(245,158,11,0.15);
+  color: #fbbf24;
+}
+
+.news-impact-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.news-impact-tag.positive {
+  background: var(--color-up-bg);
+  color: var(--color-up);
+}
+
+.news-impact-tag.negative {
+  background: var(--color-down-bg);
+  color: var(--color-down);
+}
+
+.news-impact-tag.neutral {
+  background: rgba(139,148,158,0.15);
+  color: var(--text-muted);
+}
+
+.news-item-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.news-item-title {
+  font-size: 13px;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.news-item-stock {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  margin-top: 2px;
+}
+
+.news-item-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+  min-width: 60px;
+}
+
+.news-impact-val {
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.news-impact-val.positive {
+  color: var(--color-up);
+}
+
+.news-impact-val.negative {
+  color: var(--color-down);
+}
+
+.news-impact-val.neutral {
+  color: var(--text-muted);
+}
+
+.news-item-time {
+  font-size: 11px;
+  color: var(--text-muted);
 }
