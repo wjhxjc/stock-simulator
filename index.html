@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>股票模拟器</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- 顶部栏 -->
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <span class="logo">📈 股票模拟器</span>
+      </div>
+      <div class="top-bar-center">
+        <div class="stat-item">
+          <span class="stat-label">总资产</span>
+          <span class="stat-value" id="total-assets">¥1,000,000.00</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">可用资金</span>
+          <span class="stat-value" id="available-cash">¥1,000,000.00</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">总盈亏</span>
+          <span class="stat-value" id="total-pnl">¥0.00</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">收益率</span>
+          <span class="stat-value" id="total-pnl-pct">0.00%</span>
+        </div>
+      </div>
+      <div class="top-bar-right">
+        <div class="market-switch">
+          <button class="market-btn active" data-market="A">A股</button>
+          <button class="market-btn" data-market="US">美股</button>
+        </div>
+        <div class="sim-time">
+          <span class="sim-date" id="sim-date">2026-06-11</span>
+          <span class="sim-clock" id="sim-clock">09:30</span>
+        </div>
+        <div class="speed-control">
+          <button class="speed-btn" data-speed="1">1x</button>
+          <button class="speed-btn active" data-speed="5">5x</button>
+          <button class="speed-btn" data-speed="15">15x</button>
+          <button class="speed-btn" data-speed="60">60x</button>
+        </div>
+        <button class="pause-btn" id="pause-btn" title="暂停/继续">⏸</button>
+      </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <div class="main-container">
+      <!-- 左侧面板 -->
+      <aside class="sidebar">
+        <div class="search-box">
+          <input type="text" id="search-input" placeholder="🔍 搜索代码/名称/拼音..." autocomplete="off">
+        </div>
+        <div class="index-cards" id="index-cards">
+          <!-- 动态渲染 -->
+        </div>
+        <div class="stock-list-header">
+          <span>股票列表</span>
+          <span class="stock-count" id="stock-count">0只</span>
+        </div>
+        <div class="stock-list" id="stock-list">
+          <!-- 动态渲染 -->
+        </div>
+      </aside>
+
+      <!-- 右侧内容区 -->
+      <main class="content">
+        <div class="tab-nav" id="tab-nav">
+          <button class="tab-btn active" data-tab="quote">行情</button>
+          <button class="tab-btn" data-tab="trade">交易</button>
+          <button class="tab-btn" data-tab="holdings">持仓</button>
+          <button class="tab-btn" data-tab="watchlist">自选</button>
+          <button class="tab-btn" data-tab="history">历史</button>
+          <button class="tab-btn" data-tab="analysis">分析</button>
+        </div>
+        <div class="tab-panels">
+          <!-- 行情面板 -->
+          <div class="tab-panel active" id="panel-quote">
+            <div class="quote-empty" id="quote-empty">
+              <div class="empty-icon">📊</div>
+              <div class="empty-text">点击左侧股票查看详情</div>
+            </div>
+            <div class="quote-detail" id="quote-detail" style="display:none">
+              <div class="quote-header">
+                <div class="quote-title">
+                  <span class="quote-name" id="quote-name">--</span>
+                  <span class="quote-code" id="quote-code">--</span>
+                  <span class="quote-market-tag" id="quote-market-tag">--</span>
+                  <button class="watchlist-btn" id="watchlist-btn" title="添加自选">☆</button>
+                </div>
+                <div class="quote-price-area">
+                  <span class="quote-current-price" id="quote-current-price">--</span>
+                  <span class="quote-change" id="quote-change">--</span>
+                  <span class="quote-change-pct" id="quote-change-pct">--</span>
+                </div>
+              </div>
+              <div class="quote-info-grid">
+                <div class="info-item"><span class="info-label">开盘</span><span class="info-value" id="info-open">--</span></div>
+                <div class="info-item"><span class="info-label">最高</span><span class="info-value" id="info-high">--</span></div>
+                <div class="info-item"><span class="info-label">最低</span><span class="info-value" id="info-low">--</span></div>
+                <div class="info-item"><span class="info-label">昨收</span><span class="info-value" id="info-prev-close">--</span></div>
+                <div class="info-item"><span class="info-label">成交量</span><span class="info-value" id="info-volume">--</span></div>
+                <div class="info-item"><span class="info-label">成交额</span><span class="info-value" id="info-amount">--</span></div>
+                <div class="info-item"><span class="info-label">涨跌停</span><span class="info-value" id="info-limit">--</span></div>
+                <div class="info-item"><span class="info-label">行业</span><span class="info-value" id="info-industry">--</span></div>
+              </div>
+              <div class="quote-chart-area">
+                <div class="chart-tabs">
+                  <button class="chart-tab active" data-chart="minute">分时</button>
+                  <button class="chart-tab" data-chart="daily">日K</button>
+                </div>
+                <canvas id="chart-canvas" width="800" height="350"></canvas>
+              </div>
+              <div class="quote-quick-trade">
+                <button class="btn-buy" id="btn-quick-buy">买入</button>
+                <button class="btn-sell" id="btn-quick-sell">卖出</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 交易面板 -->
+          <div class="tab-panel" id="panel-trade">
+            <div class="trade-container">
+              <div class="trade-left">
+                <div class="trade-header">
+                  <span class="trade-stock-name" id="trade-stock-name">请选择股票</span>
+                  <span class="trade-stock-price" id="trade-stock-price">--</span>
+                </div>
+                <div class="trade-type-switch">
+                  <button class="trade-type-btn active" data-order-type="market">市价单</button>
+                  <button class="trade-type-btn" data-order-type="limit">限价单</button>
+                </div>
+                <div class="trade-form">
+                  <div class="form-row" id="limit-price-row" style="display:none">
+                    <label>委托价格</label>
+                    <input type="number" id="order-price" step="0.01" placeholder="输入委托价格">
+                  </div>
+                  <div class="form-row">
+                    <label>买入数量</label>
+                    <div class="quantity-control">
+                      <button class="qty-btn" id="qty-minus">-</button>
+                      <input type="number" id="order-quantity" step="100" min="0" value="0" placeholder="数量">
+                      <button class="qty-btn" id="qty-plus">+</button>
+                    </div>
+                    <div class="qty-shortcuts">
+                      <button class="qty-shortcut" data-pct="0.25">1/4</button>
+                      <button class="qty-shortcut" data-pct="0.5">1/2</button>
+                      <button class="qty-shortcut" data-pct="0.75">3/4</button>
+                      <button class="qty-shortcut" data-pct="1">全仓</button>
+                    </div>
+                  </div>
+                  <div class="trade-preview">
+                    <div class="preview-row"><span>预估金额</span><span id="preview-amount">¥0.00</span></div>
+                    <div class="preview-row"><span>手续费</span><span id="preview-fee">¥0.00</span></div>
+                    <div class="preview-row"><span>可用资金</span><span id="preview-cash">¥0.00</span></div>
+                  </div>
+                  <div class="trade-buttons">
+                    <button class="btn-buy-lg" id="btn-buy">买入</button>
+                    <button class="btn-sell-lg" id="btn-sell">卖出</button>
+                  </div>
+                </div>
+              </div>
+              <div class="trade-right">
+                <h3>委托单</h3>
+                <div class="order-list" id="order-list">
+                  <div class="empty-hint">暂无委托单</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 持仓面板 -->
+          <div class="tab-panel" id="panel-holdings">
+            <div class="holdings-summary">
+              <div class="summary-item"><span>持仓市值</span><span id="holdings-value">¥0.00</span></div>
+              <div class="summary-item"><span>持仓盈亏</span><span id="holdings-pnl">¥0.00</span></div>
+              <div class="summary-item"><span>可用资金</span><span id="holdings-cash">¥0.00</span></div>
+            </div>
+            <div class="holdings-table-wrap">
+              <table class="data-table" id="holdings-table">
+                <thead>
+                  <tr>
+                    <th>股票</th>
+                    <th>持仓数量</th>
+                    <th>可卖数量</th>
+                    <th>成本价</th>
+                    <th>现价</th>
+                    <th>盈亏</th>
+                    <th>盈亏%</th>
+                    <th>市值</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="holdings-tbody">
+                  <tr><td colspan="9" class="empty-cell">暂无持仓</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 自选面板 -->
+          <div class="tab-panel" id="panel-watchlist">
+            <div class="watchlist-table-wrap">
+              <table class="data-table" id="watchlist-table">
+                <thead>
+                  <tr>
+                    <th>股票</th>
+                    <th>现价</th>
+                    <th>涨跌幅</th>
+                    <th>涨跌额</th>
+                    <th>今开</th>
+                    <th>最高</th>
+                    <th>最低</th>
+                    <th>成交量</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="watchlist-tbody">
+                  <tr><td colspan="9" class="empty-cell">暂无自选股，请在行情页添加</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 历史面板 -->
+          <div class="tab-panel" id="panel-history">
+            <div class="history-filters">
+              <select id="history-type-filter">
+                <option value="all">全部类型</option>
+                <option value="buy">买入</option>
+                <option value="sell">卖出</option>
+              </select>
+              <input type="text" id="history-search" placeholder="搜索股票代码/名称...">
+            </div>
+            <div class="history-table-wrap">
+              <table class="data-table" id="history-table">
+                <thead>
+                  <tr>
+                    <th>时间</th>
+                    <th>股票</th>
+                    <th>方向</th>
+                    <th>委托类型</th>
+                    <th>成交价</th>
+                    <th>数量</th>
+                    <th>金额</th>
+                    <th>手续费</th>
+                    <th>盈亏</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody">
+                  <tr><td colspan="9" class="empty-cell">暂无交易记录</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 分析面板 -->
+          <div class="tab-panel" id="panel-analysis">
+            <div class="analysis-chart-area">
+              <h3>总资产曲线</h3>
+              <canvas id="analysis-canvas" width="900" height="300"></canvas>
+            </div>
+            <div class="analysis-metrics">
+              <div class="metric-card">
+                <div class="metric-label">总收益率</div>
+                <div class="metric-value" id="metric-total-return">0.00%</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">年化收益率</div>
+                <div class="metric-value" id="metric-annual-return">0.00%</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">交易胜率</div>
+                <div class="metric-value" id="metric-win-rate">0.00%</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">盈亏比</div>
+                <div class="metric-value" id="metric-profit-ratio">0.00</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">最大回撤</div>
+                <div class="metric-value" id="metric-max-drawdown">0.00%</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">平均持仓天数</div>
+                <div class="metric-value" id="metric-avg-days">0天</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">夏普比率</div>
+                <div class="metric-value" id="metric-sharpe">0.00</div>
+              </div>
+              <div class="metric-card">
+                <div class="metric-label">交易次数</div>
+                <div class="metric-value" id="metric-trade-count">0次</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- 新闻滚动条 -->
+    <footer class="news-ticker" id="news-ticker">
+      <span class="news-label">📰 新闻</span>
+      <div class="news-scroll" id="news-scroll">
+        <span class="news-item">欢迎使用股票模拟器，点击左侧股票开始交易！</span>
+      </div>
+    </footer>
+
+    <!-- Toast通知容器 -->
+    <div id="toast-container"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
