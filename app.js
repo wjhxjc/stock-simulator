@@ -508,12 +508,20 @@ const Engine = {
   indexValues: {},
   /** 当前市场收益率 */
   marketReturn: { A: 0, US: 0 },
+  /** 行业收益率 */
+  industryReturn: {},
   /** 股票配置映射 */
   stockMap: {},
   /** 指数配置映射 */
   indexMap: {},
   /** 历史最高价记录（用于限制日内高低价） */
   dayHighLow: {},
+  /** 价格窗口（最近15个tick的价格，用于动量计算） */
+  priceWindow: {},
+  /** 波动率倍数（用于GARCH效应） */
+  volMultiplier: {},
+  /** 日内均价（用于均值回归） */
+  dayAvgPrice: {},
 
   /**
    * 初始化价格引擎
@@ -568,7 +576,18 @@ const Engine = {
         high: currentPrice,
         low: currentPrice,
       };
+
+      // 初始化价格窗口（用于动量计算）
+      this.priceWindow[stock.code] = [];
+      // 初始化波动率倍数（用于GARCH效应）
+      this.volMultiplier[stock.code] = 1.0;
+      // 初始化日内均价
+      this.dayAvgPrice[stock.code] = currentPrice;
     }
+
+    // 初始化行业收益率
+    const industries = [...new Set(STOCKS.map(s => s.industry))];
+    industries.forEach(ind => { this.industryReturn[ind] = 0; });
 
     // 初始化指数
     for (const idx of INDICES) {
@@ -641,9 +660,15 @@ const Engine = {
     // 衰减活跃事件的影响
     NewsEngine.decayActiveEvents();
 
-    // 计算市场收益率（随机扰动）
-    this.marketReturn.A = Utils.randn() * 0.0001;
-    this.marketReturn.US = Utils.randn() * 0.0001;
+    // 计算市场收益率（增强：从0.0001提升到0.0005）
+    this.marketReturn.A = Utils.randn() * 0.0005;
+    this.marketReturn.US = Utils.randn() * 0.0005;
+
+    // 计算行业收益率（同行业共享，增强联动）
+    const industries = Object.keys(this.industryReturn);
+    industries.forEach(ind => {
+      this.industryReturn[ind] = Utils.randn() * 0.0008;
+    });
 
     // 更新所有股票价格
     for (const stock of STOCKS) {
@@ -673,22 +698,42 @@ const Engine = {
     if (NewsEngine.isSuspended(stock.code)) return;
 
     const marketConfig = CONFIG[stock.market];
-    const dt = 1 / (marketConfig.minutesPerDay * CONFIG.tradingDaysPerYear); // 每分钟对应的时间比例
+    const dt = 1 / (marketConfig.minutesPerDay * CONFIG.tradingDaysPerYear);
     const drift = CONFIG.drift;
     const sigma = stock.volatility;
     const beta = stock.beta;
 
-    // 关联市场（beta>1时residual部分为0，额外波动由GBM主公式承担）
+    // ===== 第4层：波动率聚集（简化GARCH）=====
+    const volMult = this.volMultiplier[stock.code] || 1.0;
+    const effectiveSigma = sigma * volMult;
+
+    // ===== 第3层：增强市场联动 =====
     const idiosyncraticNoise = Utils.randn();
     const residualBeta = Math.sqrt(Math.max(0, 1 - beta * beta));
-    const stockReturn = beta * marketReturn + residualBeta * idiosyncraticNoise * 0.001;
+    const indReturn = this.industryReturn[stock.industry] || 0;
+    const stockReturn = beta * marketReturn + 1.0 * indReturn + residualBeta * idiosyncraticNoise * 0.001;
 
     // 新闻事件偏移
     const eventDrift = NewsEngine.getEventDrift(stock.code);
 
-    // GBM公式（加入事件偏移）
+    // GBM基础公式
     const rand = Utils.randn();
-    const ret = (drift - 0.5 * sigma * sigma) * dt + sigma * Math.sqrt(dt) * rand + stockReturn + eventDrift * dt;
+    let ret = (drift - 0.5 * effectiveSigma * effectiveSigma) * dt + effectiveSigma * Math.sqrt(dt) * rand + stockReturn + eventDrift * dt;
+
+    // ===== 第1层：短期动量（15分钟窗口）=====
+    const window = this.priceWindow[stock.code];
+    if (window && window.length >= 5) {
+      const momentum = (window[window.length - 1] - window[0]) / window[0];
+      ret += momentum * 0.15;  // 动量系数15%
+    }
+
+    // ===== 第2层：均值回归（参照日内均价）=====
+    const dayAvg = this.dayAvgPrice[stock.code];
+    if (dayAvg && dayAvg > 0) {
+      const deviation = (sp.price - dayAvg) / dayAvg;
+      ret -= deviation * 0.03;  // 回归系数3%
+    }
+
     let newPrice = sp.price * Math.exp(ret);
 
     // A股涨跌停限制
@@ -706,15 +751,34 @@ const Engine = {
     sp.price = newPrice;
     sp.high = Math.max(sp.high, newPrice);
     sp.low = Math.min(sp.low, newPrice);
-    // 成交量加入事件倍增
-    const volMultiplier = NewsEngine.getVolumeMultiplier(stock.code);
-    sp.volume += Math.floor((Math.random() * 5000 + 1000) * volMultiplier);
+
+    // ===== 第5层：成交量-价格关系 =====
+    const priceChange = Math.abs((newPrice - sp.prevPrice) / sp.prevPrice);
+    const newsVolMult = NewsEngine.getVolumeMultiplier(stock.code);
+    const volFactor = (1 + priceChange * 50) * newsVolMult;
+    sp.volume += Math.floor((Math.random() * 3000 + 500) * volFactor);
     sp.amount = sp.volume * sp.price;
 
     // 更新日内高低价
     if (this.dayHighLow[stock.code]) {
       this.dayHighLow[stock.code].high = Math.max(this.dayHighLow[stock.code].high, newPrice);
       this.dayHighLow[stock.code].low = Math.min(this.dayHighLow[stock.code].low, newPrice);
+    }
+
+    // 更新价格窗口（保留最近15个tick）
+    if (!this.priceWindow[stock.code]) this.priceWindow[stock.code] = [];
+    this.priceWindow[stock.code].push(newPrice);
+    if (this.priceWindow[stock.code].length > 15) this.priceWindow[stock.code].shift();
+
+    // 更新波动率倍数（GARCH效应）
+    const lastReturn = Math.abs(priceChange);
+    const avgReturn = 0.001;  // 平均收益率基准
+    this.volMultiplier[stock.code] = Math.max(0.5, Math.min(3.0, 0.9 * volMult + 0.1 * (lastReturn / avgReturn)));
+
+    // 更新日内均价（成交量加权）
+    if (this.dayAvgPrice[stock.code]) {
+      const totalVol = sp.volume;
+      this.dayAvgPrice[stock.code] = (this.dayAvgPrice[stock.code] * (totalVol - volFactor * 1000) + newPrice * volFactor * 1000) / totalVol;
     }
 
     // 添加分时数据点
@@ -803,6 +867,10 @@ const Engine = {
         this.dayHighLow[code].high = sp.price;
         this.dayHighLow[code].low = sp.price;
       }
+      // 重置价格窗口和波动率倍数（新一天重新开始）
+      this.priceWindow[code] = [];
+      this.volMultiplier[code] = 1.0;
+      this.dayAvgPrice[code] = sp.price;
     }
     for (const code in this.indexValues) {
       const iv = this.indexValues[code];
