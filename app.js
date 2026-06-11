@@ -522,6 +522,8 @@ const Engine = {
   volMultiplier: {},
   /** 日内均价（用于均值回归） */
   dayAvgPrice: {},
+  /** 市场情绪（-1到+1，正=牛市，负=熊市） */
+  marketSentiment: { A: 0, US: 0 },
 
   /**
    * 初始化价格引擎
@@ -670,6 +672,15 @@ const Engine = {
       this.industryReturn[ind] = Utils.randn() * 0.0008;
     });
 
+    // 更新市场情绪（每天缓慢变化，模拟牛熊周期）
+    // 只在每个模拟日的第一次tick时更新
+    if (Time.currentMinute < 1) {
+      ['A', 'US'].forEach(market => {
+        const sentimentChange = Utils.randn() * 0.05;
+        this.marketSentiment[market] = Math.max(-1, Math.min(1, this.marketSentiment[market] + sentimentChange));
+      });
+    }
+
     // 更新所有股票价格
     for (const stock of STOCKS) {
       if (stock.market === UI.currentMarket) {
@@ -716,9 +727,12 @@ const Engine = {
     // 新闻事件偏移
     const eventDrift = NewsEngine.getEventDrift(stock.code);
 
-    // GBM基础公式
+    // 市场情绪影响（牛市偏涨，熊市偏跌）
+    const sentimentDrift = this.marketSentiment[stock.market] * 0.02;
+
+    // GBM基础公式（加入市场情绪）
     const rand = Utils.randn();
-    let ret = (drift - 0.5 * effectiveSigma * effectiveSigma) * dt + effectiveSigma * Math.sqrt(dt) * rand + stockReturn + eventDrift * dt;
+    let ret = (drift + sentimentDrift - 0.5 * effectiveSigma * effectiveSigma) * dt + effectiveSigma * Math.sqrt(dt) * rand + stockReturn + eventDrift * dt;
 
     // ===== 第1层：短期动量（15分钟窗口）=====
     const window = this.priceWindow[stock.code];
@@ -755,7 +769,8 @@ const Engine = {
     // ===== 第5层：成交量-价格关系 =====
     const priceChange = Math.abs((newPrice - sp.prevPrice) / sp.prevPrice);
     const newsVolMult = NewsEngine.getVolumeMultiplier(stock.code);
-    const volFactor = (1 + priceChange * 50) * newsVolMult;
+    const timeVolMult = this._getVolumeDistribution();  // 日内成交量分布
+    const volFactor = (1 + priceChange * 50) * newsVolMult * timeVolMult;
     sp.volume += Math.floor((Math.random() * 3000 + 500) * volFactor);
     sp.amount = sp.volume * sp.price;
 
@@ -783,6 +798,34 @@ const Engine = {
 
     // 添加分时数据点
     KLineMgr.addMinutePoint(stock.code, newPrice, sp.volume);
+  },
+
+  /**
+   * 计算日内成交量分布系数
+   * 开盘30分钟和收盘30分钟放量，午休前后缩量
+   */
+  _getVolumeDistribution() {
+    const minute = Time.currentMinute;
+    const market = CONFIG[UI.currentMarket];
+    const totalMinutes = market.minutesPerDay;
+    
+    if (UI.currentMarket === 'A') {
+      // A股：9:30-11:30(120分钟) + 13:00-15:00(120分钟)
+      if (minute < 30) return 2.5;        // 开盘30分钟：放量
+      if (minute < 60) return 1.5;        // 上午中段
+      if (minute < 100) return 0.8;       // 上午后段（临近午休）
+      if (minute < 130) return 0.4;       // 午休前后：缩量
+      if (minute < 160) return 1.2;       // 午后开盘
+      if (minute < 210) return 1.0;       // 下午中段
+      return 2.0;                          // 收盘30分钟：放量
+    } else {
+      // 美股：9:30-16:00(390分钟)
+      if (minute < 30) return 2.5;        // 开盘30分钟
+      if (minute < 120) return 1.2;       // 上午中段
+      if (minute < 240) return 0.8;       // 午间
+      if (minute < 330) return 1.0;       // 下午
+      return 2.0;                          // 收盘60分钟
+    }
   },
 
   /**
@@ -857,20 +900,45 @@ const Engine = {
   resetDayPrices() {
     for (const code in this.stockPrices) {
       const sp = this.stockPrices[code];
+      const stock = this.stockMap[code];
       sp.prevClose = sp.price;
-      sp.open = sp.price;
-      sp.high = sp.price;
-      sp.low = sp.price;
+      
+      // ===== 集合竞价跳空 =====
+      // 基础随机跳空（±0.3%~1.5%）
+      let gapPct = (Utils.randn() * 0.008 + 0.002) * (Math.random() > 0.5 ? 1 : -1);
+      
+      // 市场情绪影响跳空方向
+      if (stock) {
+        gapPct += this.marketSentiment[stock.market] * 0.005;
+      }
+      
+      // 隔夜新闻事件影响（30%概率有隔夜事件）
+      if (Math.random() < 0.3) {
+        const eventImpact = (Math.random() * 0.03 + 0.01) * (Math.random() > 0.5 ? 1 : -1);
+        gapPct += eventImpact;
+      }
+      
+      // 限制跳空幅度（A股最大±5%，美股最大±8%）
+      const maxGap = stock && stock.market === 'A' ? 0.05 : 0.08;
+      gapPct = Math.max(-maxGap, Math.min(maxGap, gapPct));
+      
+      // 应用跳空
+      const gapPrice = parseFloat((sp.price * (1 + gapPct)).toFixed(2));
+      sp.open = gapPrice;
+      sp.price = gapPrice;
+      sp.high = gapPrice;
+      sp.low = gapPrice;
       sp.volume = 0;
       sp.amount = 0;
+      
       if (this.dayHighLow[code]) {
-        this.dayHighLow[code].high = sp.price;
-        this.dayHighLow[code].low = sp.price;
+        this.dayHighLow[code].high = gapPrice;
+        this.dayHighLow[code].low = gapPrice;
       }
       // 重置价格窗口和波动率倍数（新一天重新开始）
       this.priceWindow[code] = [];
       this.volMultiplier[code] = 1.0;
-      this.dayAvgPrice[code] = sp.price;
+      this.dayAvgPrice[code] = gapPrice;
     }
     for (const code in this.indexValues) {
       const iv = this.indexValues[code];
